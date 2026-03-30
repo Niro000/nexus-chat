@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nexus Chat</title>
+<script src="/socket.io/socket.io.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&family=IBM+Plex+Sans+Arabic:wght@300;400;500&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg-base: #0b0d11;
+    --bg-surface: #0f1218;
+    --bg-raised: #141920;
+    --bg-input: #0d1117;
+    --border: #1c2433;
+    --border-mid: #243040;
+    --accent: #1a5a9a;
+    --accent-glow: #2a7acc;
+    --text-primary: #c8d8ec;
+    --text-secondary: #6a8aaa;
+    --text-muted: #384a5c;
+    --online: #27ae60;
+    --rec: #e74c3c;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', 'IBM Plex Sans Arabic', sans-serif;
+  }
+
+  html, body { height: 100%; background: var(--bg-base); font-family: var(--sans); color: var(--text-primary); overflow: hidden; }
+
+  /* ── LOGIN SCREEN ── */
+  #login-screen {
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-base);
+  }
+
+  .login-card {
+    width: 360px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 40px 36px;
+  }
+
+  .login-logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 32px;
+  }
+
+  .login-logo-icon {
+    width: 40px; height: 40px;
+    background: linear-gradient(135deg, #0f2a45 0%, #1a4a7a 100%);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--accent);
+  }
+
+  .login-logo-icon svg { width: 20px; height: 20px; color: #5ab4f0; }
+
+  .login-title { font-size: 22px; font-weight: 500; color: var(--text-primary); font-family: var(--mono); }
+  .login-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; letter-spacing: 0.06em; }
+
+  .login-label {
+    display: block;
+    font-size: 11px;
+    color: var(--text-secondary);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .login-input {
+    width: 100%;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: var(--text-primary);
+    font-size: 14px;
+    font-family: var(--sans);
+    outline: none;
+    transition: border-color 0.2s;
+    margin-bottom: 20px;
+  }
+  .login-input:focus { border-color: var(--accent); }
+  .login-input::placeholder { color: var(--text-muted); }
+
+  .login-btn {
+    width: 100%;
+    padding: 12px;
+    background: var(--accent);
+    border: none;
+    border-radius: 8px;
+    color: #c0e0ff;
+    font-size: 14px;
+    font-weight: 500;
+    font-family: var(--sans);
+    cursor: pointer;
+    transition: background 0.2s;
+    letter-spacing: 0.04em;
+  }
+  .login-btn:hover { background: var(--accent-glow); }
+
+  /* ── MAIN APP ── */
+  #app {
+    display: none;
+    height: 100vh;
+    flex-direction: column;
+  }
+  #app.visible { display: flex; }
+
+  /* Header */
+  .app-header {
+    height: 56px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    gap: 14px;
+    flex-shrink: 0;
+  }
+
+  .header-logo {
+    display: flex; align-items: center; gap: 10px;
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+
+  .header-logo-icon {
+    width: 28px; height: 28px;
+    background: #0f2a45;
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--accent);
+  }
+
+  .header-divider { flex: 1; }
+
+  .room-badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+    background: var(--bg-raised);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 4px 12px;
+    letter-spacing: 0.06em;
+  }
+
+  .header-users {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .user-dot {
+    width: 7px; height: 7px;
+    background: var(--online);
+    border-radius: 50%;
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+
+  /* Layout */
+  .app-body {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    width: 220px;
+    background: var(--bg-surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+
+  .sidebar-section {
+    padding: 14px 14px 6px;
+    font-size: 10px;
+    color: var(--text-muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    font-family: var(--mono);
+  }
+
+  .user-item {
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  .user-item .dot {
+    width: 6px; height: 6px;
+    background: var(--online);
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .user-item.me { color: var(--text-primary); font-weight: 500; }
+
+  #users-list { flex: 1; overflow-y: auto; }
+
+  /* Chat */
+  .chat-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    scroll-behavior: smooth;
+  }
+
+  .messages::-webkit-scrollbar { width: 4px; }
+  .messages::-webkit-scrollbar-track { background: transparent; }
+  .messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  /* System message */
+  .sys-msg {
+    text-align: center;
+    font-size: 11px;
+    color: var(--text-muted);
+    font-family: var(--mono);
+    letter-spacing: 0.04em;
+    padding: 4px 0;
+  }
+
+  /* Message row */
+  .msg-row {
+    display: flex;
+    flex-direction: column;
+    max-width: 68%;
+  }
+  .msg-row.mine { align-self: flex-end; align-items: flex-end; }
+  .msg-row.theirs { align-self: flex-start; align-items: flex-start; }
+
+  .msg-sender {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+    font-family: var(--mono);
+    letter-spacing: 0.04em;
+  }
+
+  /* Text bubble */
+  .bubble {
+    padding: 9px 13px;
+    border-radius: 12px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    word-break: break-word;
+  }
+
+  .mine .bubble {
+    background: #0f2a45;
+    color: #c0d8f0;
+    border-radius: 12px 12px 3px 12px;
+    border: 1px solid #1a3a5a;
+  }
+
+  .theirs .bubble {
+    background: var(--bg-raised);
+    color: var(--text-primary);
+    border-radius: 12px 12px 12px 3px;
+    border: 1px solid var(--border);
+  }
+
+  /* Audio bubble */
+  .audio-bubble {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    min-width: 220px;
+    max-width: 280px;
+  }
+
+  .mine .audio-bubble {
+    background: #0f2a45;
+    border: 1px solid #1a3a5a;
+    border-radius: 12px 12px 3px 12px;
+  }
+
+  .theirs .audio-bubble {
+    background: var(--bg-raised);
+    border: 1px solid var(--border);
+    border-radius: 12px 12px 12px 3px;
+  }
+
+  .audio-play-btn {
+    width: 34px; height: 34px;
+    background: var(--accent);
+    border: none;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .audio-play-btn:hover { background: var(--accent-glow); transform: scale(1.05); }
+  .audio-play-btn svg { color: #c0e0ff; width: 14px; height: 14px; }
+
+  .audio-waveform {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .waveform-bars {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 20px;
+  }
+
+  .waveform-bars span {
+    display: block;
+    width: 3px;
+    background: #2a5a8a;
+    border-radius: 2px;
+    transition: background 0.2s;
+  }
+
+  .audio-meta {
+    font-size: 10px;
+    color: var(--text-muted);
+    font-family: var(--mono);
+  }
+
+  .msg-time {
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-top: 4px;
+    font-family: var(--mono);
+  }
+
+  /* Typing indicator */
+  #typing-indicator {
+    padding: 0 20px 8px;
+    font-size: 11px;
+    color: var(--text-muted);
+    font-family: var(--mono);
+    min-height: 20px;
+    letter-spacing: 0.04em;
+  }
+
+  /* Input area */
+  .input-area {
+    padding: 12px 16px;
+    background: var(--bg-surface);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .msg-input {
+    flex: 1;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    color: var(--text-primary);
+    font-size: 13px;
+    font-family: var(--sans);
+    outline: none;
+    resize: none;
+    min-height: 40px;
+    max-height: 120px;
+    line-height: 1.5;
+    transition: border-color 0.2s;
+  }
+  .msg-input:focus { border-color: var(--accent); }
+  .msg-input::placeholder { color: var(--text-muted); }
+
+  .icon-btn {
+    width: 40px; height: 40px;
+    background: var(--bg-raised);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    color: var(--text-secondary);
+    transition: all 0.15s;
+  }
+  .icon-btn:hover { background: #141e2c; border-color: var(--border-mid); color: var(--text-primary); }
+  .icon-btn svg { width: 16px; height: 16px; }
+
+  .send-btn {
+    width: 40px; height: 40px;
+    background: var(--accent);
+    border: none;
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.15s;
+  }
+  .send-btn:hover { background: var(--accent-glow); }
+  .send-btn svg { width: 16px; height: 16px; color: #c0e0ff; }
+
+  /* Recording button states */
+  .rec-btn { position: relative; }
+  .rec-btn.recording {
+    background: #2a0f0f !important;
+    border-color: var(--rec) !important;
+    color: var(--rec) !important;
+    animation: recPulse 1s infinite;
+  }
+  @keyframes recPulse { 0%,100%{box-shadow:0 0 0 0 rgba(231,76,60,0.3)} 50%{box-shadow:0 0 0 6px rgba(231,76,60,0)} }
+
+  .rec-timer {
+    position: absolute;
+    top: -22px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    color: var(--rec);
+    font-family: var(--mono);
+    white-space: nowrap;
+    background: var(--bg-surface);
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid #3a1a1a;
+    display: none;
+  }
+  .rec-btn.recording .rec-timer { display: block; }
+
+  /* Notification toast */
+  .toast {
+    position: fixed;
+    top: 70px;
+    right: 20px;
+    background: var(--bg-raised);
+    border: 1px solid var(--border-mid);
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-size: 13px;
+    color: var(--text-primary);
+    z-index: 100;
+    transform: translateX(120%);
+    transition: transform 0.3s ease;
+    max-width: 280px;
+  }
+  .toast.show { transform: translateX(0); }
+</style>
+</head>
+<body>
+
+<!-- LOGIN SCREEN -->
+<div id="login-screen">
+  <div class="login-card">
+    <div class="login-logo">
+      <div class="login-logo-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="login-title">NEXUS</div>
+        <div class="login-sub">SECURE CHAT · v1.0</div>
+      </div>
+    </div>
+
+    <label class="login-label" for="username-input">Username / اسم المستخدم</label>
+    <input class="login-input" id="username-input" type="text" placeholder="Enter your name..." maxlength="24" autocomplete="off">
+
+    <label class="login-label" for="room-input">Room / الغرفة</label>
+    <input class="login-input" id="room-input" type="text" placeholder="general" value="general" autocomplete="off">
+
+    <button class="login-btn" id="join-btn">JOIN ROOM →</button>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app">
+  <header class="app-header">
+    <div class="header-logo">
+      <div class="header-logo-icon">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5ab4f0" stroke-width="2">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+      </div>
+      NEXUS
+    </div>
+    <div class="header-divider"></div>
+    <div class="room-badge" id="room-badge"># general</div>
+    <div class="header-users">
+      <div class="user-dot"></div>
+      <span id="online-count">1 online</span>
+    </div>
+  </header>
+
+  <div class="app-body">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-section">Online Users</div>
+      <div id="users-list"></div>
+    </aside>
+
+    <!-- Chat -->
+    <div class="chat-area">
+      <div class="messages" id="messages"></div>
+      <div id="typing-indicator"></div>
+
+      <div class="input-area">
+        <button class="icon-btn rec-btn" id="rec-btn" title="Record audio / تسجيل صوتي">
+          <span class="rec-timer" id="rec-timer">0:00</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="23"/>
+            <line x1="8" y1="23" x2="16" y2="23"/>
+          </svg>
+        </button>
+
+        <textarea class="msg-input" id="msg-input" placeholder="Type a message / اكتب رسالة..." rows="1"></textarea>
+
+        <button class="send-btn" id="send-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="22" y1="2" x2="11" y2="13"/>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const socket = io();
+
+let myUsername = '';
+let myRoom = 'general';
+let mediaRecorder = null;
+let audioChunks = [];
+let recInterval = null;
+let recSeconds = 0;
+let isRecording = false;
+let typingTimeout = null;
+
+// ── LOGIN ──
+document.getElementById('join-btn').addEventListener('click', joinRoom);
+document.getElementById('room-input').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
+document.getElementById('username-input').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
+
+function joinRoom() {
+  const username = document.getElementById('username-input').value.trim();
+  const room = document.getElementById('room-input').value.trim() || 'general';
+  if (!username) { showToast('Please enter a username / أدخل اسمًا'); return; }
+
+  myUsername = username;
+  myRoom = room;
+
+  socket.emit('join', { username, room });
+
+  document.getElementById('login-screen').style.display = 'none';
+  document.getElementById('app').classList.add('visible');
+  document.getElementById('room-badge').textContent = `# ${room}`;
+  document.getElementById('msg-input').focus();
+}
+
+// ── SOCKET EVENTS ──
+socket.on('history', (msgs) => {
+  msgs.forEach(addMessage);
+  scrollToBottom();
+});
+
+socket.on('message', (msg) => {
+  addMessage(msg);
+  scrollToBottom();
+});
+
+socket.on('user-joined', ({ username, users }) => {
+  if (username !== myUsername) showToast(`${username} joined the room`);
+  updateUserList(users);
+});
+
+socket.on('user-left', ({ username, users }) => {
+  showToast(`${username} left`);
+  updateUserList(users);
+});
+
+socket.on('typing', ({ username, isTyping }) => {
+  const el = document.getElementById('typing-indicator');
+  el.textContent = isTyping ? `${username} is typing...` : '';
+});
+
+// ── SEND TEXT ──
+document.getElementById('send-btn').addEventListener('click', sendText);
+document.getElementById('msg-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendText(); }
+});
+
+document.getElementById('msg-input').addEventListener('input', function() {
+  this.style.height = 'auto';
+  this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+
+  socket.emit('typing', { room: myRoom, isTyping: true });
+  clearTimeout(typingTimeout);
+  typingTimeout = setTimeout(() => socket.emit('typing', { room: myRoom, isTyping: false }), 1500);
+});
+
+function sendText() {
+  const input = document.getElementById('msg-input');
+  const text = input.value.trim();
+  if (!text) return;
+
+  socket.emit('message', { text, room: myRoom });
+  input.value = '';
+  input.style.height = 'auto';
+  socket.emit('typing', { room: myRoom, isTyping: false });
+}
+
+// ── AUDIO RECORDING ──
+document.getElementById('rec-btn').addEventListener('click', toggleRecording);
+
+async function toggleRecording() {
+  if (!isRecording) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+      audioChunks = [];
+
+      mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+      mediaRecorder.onstop = async () => {
+        const blob = new Blob(audioChunks, { type: 'audio/webm' });
+        stream.getTracks().forEach(t => t.stop());
+        await uploadAndSendAudio(blob, recSeconds);
+      };
+
+      mediaRecorder.start();
+      isRecording = true;
+      recSeconds = 0;
+
+      const btn = document.getElementById('rec-btn');
+      btn.classList.add('recording');
+
+      recInterval = setInterval(() => {
+        recSeconds++;
+        const m = Math.floor(recSeconds / 60);
+        const s = recSeconds % 60;
+        document.getElementById('rec-timer').textContent = `${m}:${String(s).padStart(2,'0')}`;
+        if (recSeconds >= 120) toggleRecording();
+      }, 1000);
+
+    } catch (err) {
+      showToast('Microphone access denied / لا يوجد إذن للمايك');
+    }
+  } else {
+    clearInterval(recInterval);
+    isRecording = false;
+    document.getElementById('rec-btn').classList.remove('recording');
+    document.getElementById('rec-timer').textContent = '0:00';
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+  }
+}
+
+async function uploadAndSendAudio(blob, duration) {
+  try {
+    const formData = new FormData();
+    formData.append('audio', blob, 'voice.webm');
+
+    const res = await fetch('/upload-audio', { method: 'POST', body: formData });
+    const { url } = await res.json();
+
+    socket.emit('audio-message', { audioUrl: url, duration, room: myRoom });
+  } catch (err) {
+    showToast('Failed to send audio / فشل إرسال الصوت');
+  }
+}
+
+// ── RENDER MESSAGES ──
+function addMessage(msg) {
+  const container = document.getElementById('messages');
+  const isMine = msg.username === myUsername;
+
+  if (msg.type === 'system') {
+    const el = document.createElement('div');
+    el.className = 'sys-msg';
+    el.textContent = msg.text;
+    container.appendChild(el);
+    return;
+  }
+
+  const row = document.createElement('div');
+  row.className = `msg-row ${isMine ? 'mine' : 'theirs'}`;
+
+  if (!isMine) {
+    const sender = document.createElement('div');
+    sender.className = 'msg-sender';
+    sender.textContent = msg.username;
+    row.appendChild(sender);
+  }
+
+  if (msg.type === 'text') {
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.textContent = msg.text;
+    row.appendChild(bubble);
+  } else if (msg.type === 'audio') {
+    const audioBubble = buildAudioBubble(msg);
+    row.appendChild(audioBubble);
+  }
+
+  const time = document.createElement('div');
+  time.className = 'msg-time';
+  time.textContent = msg.time + (isMine ? ' ✓' : '');
+  row.appendChild(time);
+
+  container.appendChild(row);
+}
+
+function buildAudioBubble(msg) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'audio-bubble';
+
+  const audio = new Audio(msg.audioUrl);
+  let playing = false;
+
+  const btn = document.createElement('button');
+  btn.className = 'audio-play-btn';
+  btn.innerHTML = playIcon();
+
+  btn.addEventListener('click', () => {
+    if (!playing) {
+      audio.play();
+      playing = true;
+      btn.innerHTML = pauseIcon();
+      animateBars(bars, true);
+    } else {
+      audio.pause();
+      playing = false;
+      btn.innerHTML = playIcon();
+      animateBars(bars, false);
+    }
+  });
+
+  audio.addEventListener('ended', () => {
+    playing = false;
+    btn.innerHTML = playIcon();
+    animateBars(bars, false);
+  });
+
+  const waveform = document.createElement('div');
+  waveform.className = 'audio-waveform';
+
+  const barsEl = document.createElement('div');
+  barsEl.className = 'waveform-bars';
+
+  const bars = [];
+  const heights = [4,7,12,9,16,11,8,14,10,6,13,9,15,7,11,8,14,10,6,13,9,5,12,8,16,10,7,13];
+  heights.forEach(h => {
+    const bar = document.createElement('span');
+    bar.style.height = h + 'px';
+    barsEl.appendChild(bar);
+    bars.push(bar);
+  });
+
+  const dur = msg.duration || 0;
+  const meta = document.createElement('div');
+  meta.className = 'audio-meta';
+  meta.textContent = formatDuration(dur);
+
+  waveform.appendChild(barsEl);
+  waveform.appendChild(meta);
+  wrapper.appendChild(btn);
+  wrapper.appendChild(waveform);
+
+  return wrapper;
+}
+
+function animateBars(bars, active) {
+  bars.forEach((bar, i) => {
+    bar.style.background = active ? '#5ab4f0' : '#2a5a8a';
+    bar.style.animation = active ? `barBounce 0.6s ${i * 0.03}s infinite alternate` : 'none';
+  });
+}
+
+function formatDuration(s) {
+  const m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function playIcon() {
+  return `<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="5 3 19 12 5 21 5 3"/></svg>`;
+}
+function pauseIcon() {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`;
+}
+
+// ── USERS LIST ──
+function updateUserList(users) {
+  const list = document.getElementById('users-list');
+  list.innerHTML = '';
+  document.getElementById('online-count').textContent = `${users.length} online`;
+
+  users.forEach(u => {
+    const item = document.createElement('div');
+    item.className = `user-item${u === myUsername ? ' me' : ''}`;
+    item.innerHTML = `<div class="dot"></div><span>${u}${u === myUsername ? ' (you)' : ''}</span>`;
+    list.appendChild(item);
+  });
+}
+
+// ── UTILS ──
+function scrollToBottom() {
+  const el = document.getElementById('messages');
+  el.scrollTop = el.scrollHeight;
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+// Bar bounce animation
+const style = document.createElement('style');
+style.textContent = `@keyframes barBounce { from{transform:scaleY(0.4)} to{transform:scaleY(1.2)} }`;
+document.head.appendChild(style);
+</script>
+</body>
+</html>
